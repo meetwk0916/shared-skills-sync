@@ -1,43 +1,65 @@
 # shared-skills-sync
 
-Keep common agent skills in **one shared library** and link them into every AI coding tool you use. Edit or upgrade a skill once and every tool sees the same copy — no duplicated folders drifting apart.
+**English** · [简体中文](README.zh-CN.md)
 
-Configure tools that read a personal skills directory, for example Claude Code, OpenAI Codex, Cursor, Gemini CLI, GitHub Copilot CLI, OpenCode, Windsurf, Amp, Qwen Code, Kiro, Hermes, WorkBuddy, … and any custom tool you point it at.
+Share one copy of a skill across coding agents. Edit it once in `~/.agents/skills` and each linked tool reads the same files.
 
-## What it does
+```text
+~/.agents/skills/demo/
+  ├── SKILL.md
+  └── scripts/
 
-- **`audit.py`** — checks that every active tool links every shared skill, that links resolve, and that each `SKILL.md` has valid frontmatter. Reports links found in tool dirs outside the active list without touching them.
-- **`sync.py link`** — creates the symlinks (relative on macOS/Linux, directory junctions on Windows when symlinks are not allowed) and onboards a new tool in one command.
-- **`compare.py`** — classifies each skill against its upstream GitHub repo by git tree hash: `same`, `behind`, `ahead`, `unknown`, `forked`, `pinned`, `gone`, `local`, `invalid`, or `missing`. Online checks flag drift alongside the verdict. Offline checks report `drift` or `local` for installed skills. An unreadable upstream exits 2 without verdicts.
-- **`sync.py upgrade`** — overwrites `behind` skills from the selected upstream target, verifies the tree hash and updates the lock. Refuses to overwrite local edits unless `--force` (which backs up first).
-- **`sync.py pin`** — accepts a local fork at the current upstream ref so it stays quiet until upstream actually moves.
+~/.codex/skills/demo   → ~/.agents/skills/demo
+~/.claude/skills/demo  → ~/.agents/skills/demo
+~/.cursor/skills/demo  → ~/.agents/skills/demo
+```
 
-## Requirements
-
-- Python 3.9+ (standard library only)
-- `git` on `PATH` (used for tree hashing and cloning)
-- For upstream checks: a logged-in GitHub CLI — `gh auth login` (public repos work with any account)
+Use the shared library for common workflows. Keep agent-specific skills in their own tool directories. The example shows three links to a single skill. You can also configure GitHub Copilot CLI, Gemini CLI, OpenCode, Windsurf, Amp, Qwen Code, Kiro, Hermes, WorkBuddy or any tool that reads a skills directory.
 
 ## Quick start
 
-Use the shared library for skills that work across agents, including your own common workflows. Keep agent-specific skills in that agent's directory. The sync command leaves real folders alone. Inspect any existing installation before making changes.
+You need **Python 3.9+** and **Git** on your PATH. The scripts use the Python standard library. For upstream checks and upgrades, install GitHub CLI and run `gh auth login`.
 
-Start with an empty destination. At the prompt, paste the clone URL of this repository or the absolute path to a local Git bundle. Run these commands in a POSIX shell. On Windows use Git Bash and replace `python3` with `python` if needed.
+Use a POSIX shell or Git Bash on Windows. Substitute `python` for `python3` if needed. Start with an empty destination. For an existing clone, skip the clone command. You can also replace the URL with a local Git bundle path.
 
 ```sh
-printf 'Repository URL or bundle path: '
-read -r source
-git clone -- "$source" ~/.agents/skills/shared-skills-sync
+git clone https://github.com/meetwk0916/shared-skills-sync.git ~/.agents/skills/shared-skills-sync
 cd ~/.agents/skills/shared-skills-sync
 python3 scripts/audit.py
 python3 scripts/sync.py link --dry-run
+```
+
+The first audit may exit with code 1 because links are missing. Check the preview before continuing. Linking creates missing links for **every shared skill** in each selected tool. Existing folders and conflicting links stay in place.
+
+```sh
 python3 scripts/sync.py link
 python3 scripts/audit.py
 ```
 
-The first audit can exit 1 for missing links. Check the preview before applying changes. With no detected tools, create a configuration or pass `--tool codex=~/.codex/skills` to both link and audit. Restart each tool. Audit verifies file structure and resolved links. Check discovery separately in that tool's UI, especially in remote sessions.
+If no tools are detected, [configure them](#configuration) or append `--tool codex=~/.codex/skills` to each audit and link command. Restart your tool and check its skill menu. Audit verifies files and links. Remote sessions may use a different filesystem.
 
-Windows tries a relative directory symlink first. Across drives or without symlink privileges it tries a directory junction (`mklink /J`) to an absolute local target. Use drives that support junctions and allow writes. Moving the library can break junctions. Link verifies the destination and reports conflicts or failures without replacing existing entries. Check discovery in the application separately.
+## Day-to-day commands
+
+Run these from the repository directory. Replace `demo` with a skill name.
+
+| Task | Command |
+|---|---|
+| Check manifests and links | `python3 scripts/audit.py` |
+| Preview missing links | `python3 scripts/sync.py link --dry-run` |
+| Create missing links | `python3 scripts/sync.py link` |
+| Check for local changes without a network request | `python3 scripts/compare.py --offline` |
+| Compare with upstream | `python3 scripts/compare.py` |
+| Append JSON to the comparison report | `python3 scripts/compare.py --json` |
+| Preview all clean upgrades | `python3 scripts/sync.py upgrade --all-behind --dry-run` |
+| Apply all clean upgrades | `python3 scripts/sync.py upgrade --all-behind` |
+| Preview a single upgrade | `python3 scripts/sync.py upgrade demo --dry-run` |
+| Accept a reviewed local fork | `python3 scripts/sync.py pin demo` |
+
+Audit is read-only. Missing active tools, invalid shared content and missing or conflicting active links cause exit 1. The separate `stale` section counts live and broken links in inactive `~/.<tool>/skills` directories even when active checks fail. Those counts alone do not fail audit. Leave agent-specific folders with their owners and review historical links before changing them.
+
+## Platform notes
+
+macOS and Linux use relative symlinks. Windows tries a relative directory symlink first. Across drives or without symlink privileges it tries a directory junction (`mklink /J`) to an absolute local target. Use drives that support junctions and allow writes. Moving the library can break junctions. Link verifies the destination and reports conflicts or failures without replacing existing entries. Check discovery in the application separately.
 
 Update this working clone with Git. Managed skills are ordinary directories copied from upstream without Git metadata. Upgrade refuses independent working copies, linked destinations and linked library roots. Update those at their source.
 
@@ -62,26 +84,25 @@ Precedence: CLI flags (`--shared`, `--lock`, `--tool NAME=PATH`) > environment (
 
 Use `{"tools": {}}` to disable discovery. Audit still checks shared content. Link and its preview report no tools (exit 1). Opt in with `{"tools": {"codex": "~/.codex/skills"}}` or pass `--tool codex=~/.codex/skills` for one run. `SKILLS_TOOLS` adds or replaces named entries for link and audit. Isolated upgrades (any `--shared`, `--lock`, `--tool` or `SKILLS_*` override) link only to explicit `--tool` targets.
 
-## Day-to-day
-
-```sh
-python3 scripts/audit.py                      # is the wiring intact?
-python3 scripts/compare.py                    # what is new upstream?
-python3 scripts/compare.py --offline          # network-free drift check
-python3 scripts/sync.py upgrade --all-behind  # pull clean updates
-python3 scripts/sync.py upgrade foo --dry-run # preview one
-python3 scripts/sync.py pin foo               # accept my local edits as a fork
-```
-
 ## Choosing an upgrade
 
 The target is GitHub’s latest release tag, falling back to the first tag returned by GitHub, then the default branch if there are no tags. This policy selects a target without assuming that the API sorts tags by age or version number.
 
-An identical target tree is `same`. For other unpinned copies, compare checks the recorded tag against the installed tree. Without a matching ref it checks tag history across all pages. GitHub compares the resolved commits. An installed ancestor is `behind` and a descendant is `ahead`. A recorded tag that no longer matches a clean installation, diverged commits, conflicting matches or an unavailable comparison (404) yield `unknown`. A failed API request exits 2 without verdicts.
+| Result | What to do |
+|---|---|
+| `same` | The installed tree matches the target. No upgrade needed. |
+| `behind` | The installed revision is an ancestor of the target. Preview the upgrade. |
+| `ahead` | Keep the newer installation. |
+| `unknown` | Check tag and commit history before deciding what to do. |
+| `forked` | Review local differences before accepting a fork. |
+| `pinned` | Keep the reviewed local copy and watch for upstream changes. |
+| `gone` / `invalid` | The upstream manifest is missing or unusable. Pin and force are blocked. |
+| `missing` | Check the installation path. |
+| `local` / `drift` | Online checks label skills without an upstream as `local` and flag drift alongside the verdict. Offline checks report `drift` or `local` for installed skills. |
+
+For unpinned copies that differ from the target, compare checks the recorded tag against the installed tree. Without a matching ref it checks tag history across all pages. GitHub compares the resolved commits. An installed ancestor is `behind` and a descendant is `ahead`. A recorded tag that no longer matches a clean installation, diverged commits, conflicting matches or an unavailable comparison (404) yield `unknown`. A failed API request exits 2 without verdicts.
 
 Preview with `upgrade --all-behind --dry-run`. Both preview and automatic upgrade explain exclusions and select only clean `behind` copies. Review `ahead` and `unknown` in the text or appended `--json` report and check the release and tag history upstream. Explicit upgrades refuse both verdicts even with `--force`.
-
-Audit is read-only. Missing active tools, invalid shared content and missing or conflicting active links cause exit 1. The separate `stale` section counts live and broken links in inactive `~/.<tool>/skills` directories even when active checks fail. Those counts alone do not fail audit. Leave agent-specific folders with their owners and review historical links before changing them.
 
 ## Upstream lock format
 
@@ -93,7 +114,9 @@ The selected directory must contain a usable skill manifest. A missing manifest 
 
 ## Upgrades and recovery
 
-Compare first. A changed installed hash is drift. Review differences before accepting a fork with `pin`. A pin stores the target name and upstream skill tree separately from the installed hash. An identical target tree always yields `same` before checking pins. For a differing tree, a moved ref or changed skill requires review. For a legacy pin without a tree baseline, inspect differences and pin again explicitly. Use `--force` only to discard reviewed edits. Force copies existing folders to dated backups under `.backups` beside the shared library and checks contents before replacement. Files excluded by global or local Git rules count as protected drift, except disposable `.DS_Store` and `Thumbs.db` metadata.
+Compare first. A changed installed hash is drift. Review differences before accepting a fork with `pin`. A pin stores the target name and upstream skill tree separately from the installed hash. An identical target tree always yields `same` before checking pins. For a differing tree, a moved ref or changed skill requires review. For a legacy pin without a tree baseline, inspect differences and pin again explicitly.
+
+Use `--force` only to discard reviewed edits. Force copies existing folders to dated backups under `.backups` beside the shared library and checks contents before replacement. Files excluded by global or local Git rules count as protected drift, except disposable `.DS_Store` and `Thumbs.db` metadata.
 
 Run one writer at a time. The upgrade verifies the entire batch before swapping folders. Changes to installed contents, newly occupied destinations and lock changes stop the batch even with force. Each swap rechecks the original. A late conflict rolls back safe replacements and leaves independently edited copies and recovery evidence intact. These checks cannot prevent a simultaneous write between a check and a filesystem operation. Tool links are created after the lock commits. Resolve conflicts manually and rerun link.
 
@@ -118,7 +141,7 @@ python3 -B tests/smoke.py --offline
 python3 -B tests/smoke.py --online-only
 ```
 
-The offline suite uses disposable homes, local Git repositories and controlled upstream responses. The Actions matrix targets Linux, macOS and Windows with Python 3.9 and 3.13. Inspect each run before claiming platform support. macOS and Linux use relative links. Windows attempts symlinks first, then directory junctions. The Windows test simulates missing symlink permission. Individual applications may ignore junctions.
+The offline suite uses disposable homes, local Git repositories and controlled upstream responses. The Actions matrix targets Linux, macOS and Windows with Python 3.9 and 3.13. Inspect each run before claiming platform support. macOS and Linux use relative links. Windows attempts symlinks first, then directory junctions. Windows tests simulate missing symlink privileges and exercise cross-drive linking when two writable volumes are available. Individual applications may ignore junctions.
 
 Run the second command only in a trusted local checkout with GitHub CLI authenticated for read access to the public fixture. Prefer a short-lived read-only token scoped to this command. Never put tokens in logs. The test starts from an older tag and checks the upgrade, installed hash, resolved link and final comparison. A skip exits 77 and cannot qualify a release. If the fixture is outdated, review and choose an older matching tag. If the upstream is unreadable, check authentication, connectivity and rate limits, then retry without forcing an upgrade.
 
